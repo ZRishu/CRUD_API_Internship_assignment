@@ -1,7 +1,11 @@
 from fastapi import FastAPI, status, Response
-from task import Task
+from task_model import Task
+from task_request_model import TaskRequest
+from exception_handler import exception_handlers
 
 app = FastAPI()
+
+exception_handlers(app)
 
 @app.get("/")
 def root():
@@ -31,3 +35,10 @@ def get_single_task(id: int, response: Response):
     return { 
         "error": f"Task {id} not found"
     }
+
+@app.post("/tasks", status_code = status.HTTP_201_CREATED)
+def create_task(task_req: TaskRequest, response: Response):
+    next_id = max(task.id for task in tasks) + 1
+    task = Task(id = next_id, title = task_req.title, done = False)
+    tasks.append(task)
+    return task
