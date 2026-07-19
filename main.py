@@ -22,11 +22,17 @@ tasks = [
     Task(id = 3, title = "cleaning", done = False)
 ]
 
-@app.get("/tasks")
+@app.get(
+    "/tasks",
+    description="Retrieves a list of all available tasks."
+)
 def get_all_tasks():
     return tasks
 
-@app.get("/tasks/{id}")
+@app.get(
+    "/tasks/{id}",
+    description="Retrieves a task using its unique ID."
+)
 def get_single_task(id: int, response: Response):
     for task in tasks: 
         if id == task.id:
@@ -37,14 +43,21 @@ def get_single_task(id: int, response: Response):
         "error": f"Task {id} not found"
     }
 
-@app.post("/tasks", status_code = status.HTTP_201_CREATED)
+@app.post(
+    "/tasks", 
+    status_code = status.HTTP_201_CREATED,
+    description = "Creates a task and returns the created object."
+)
 def create_task(task_req: TaskRequest, response: Response):
     next_id = max(task.id for task in tasks) + 1
     task = Task(id = next_id, title = task_req.title, done = False)
     tasks.append(task)
     return task
 
-@app.put("/tasks/{id}")
+@app.put(
+    "/tasks/{id}",
+    description="Updates the details of an existing task."
+)
 def update_task(id: int, task_req: TaskUpdate, response: Response):
     for task in tasks:
         if id == task.id:
@@ -57,7 +70,11 @@ def update_task(id: int, task_req: TaskUpdate, response: Response):
         "error": f"Task {id} not found"
     }
 
-@app.delete("/tasks/{id}", status_code = status.HTTP_204_NO_CONTENT)
+@app.delete(
+    "/tasks/{id}", 
+    status_code = status.HTTP_204_NO_CONTENT,
+    description="Deletes a task using its unique ID."
+)
 def delete_task(id: int, response: Response):
     for task in tasks:
         if id == task.id:
