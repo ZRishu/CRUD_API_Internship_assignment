@@ -1,6 +1,7 @@
 from fastapi import FastAPI, status, Response
 from task_model import Task
 from task_request_model import TaskRequest
+from task_update_request import TaskUpdate
 from exception_handler import exception_handlers
 
 app = FastAPI()
@@ -21,11 +22,11 @@ tasks = [
     Task(id = 3, title = "cleaning", done = False)
 ]
 
-@app.get("/tasks", status_code = status.HTTP_200_OK)
+@app.get("/tasks")
 def get_all_tasks():
     return tasks
 
-@app.get("/tasks/{id}", status_code = status.HTTP_200_OK)
+@app.get("/tasks/{id}")
 def get_single_task(id: int, response: Response):
     for task in tasks: 
         if id == task.id:
@@ -42,3 +43,28 @@ def create_task(task_req: TaskRequest, response: Response):
     task = Task(id = next_id, title = task_req.title, done = False)
     tasks.append(task)
     return task
+
+@app.put("/tasks/{id}")
+def update_task(id: int, task_req: TaskUpdate, response: Response):
+    for task in tasks:
+        if id == task.id:
+            task.title = task_req.title
+            task.done = task_req.done
+            return task
+        
+    response.status_code = status.HTTP_404_NOT_FOUND
+    return { 
+        "error": f"Task {id} not found"
+    }
+
+@app.delete("/tasks/{id}", status_code = status.HTTP_204_NO_CONTENT)
+def delete_task(id: int, response: Response):
+    for task in tasks:
+        if id == task.id:
+            tasks.remove(task)
+            return
+    
+    response.status_code = status.HTTP_404_NOT_FOUND
+    return { 
+        "error": f"Task {id} not found"
+    }
