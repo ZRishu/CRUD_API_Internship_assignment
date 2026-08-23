@@ -55,20 +55,28 @@ def health():
     description="Retrieves a list of all available tasks."
 )
 def get_all_tasks():
-    return tasks
+    with sqlite3.connect(DB) as con:
+        rows = con.execute(
+            "SELECT id, title, done FROM tasks ORDER BY id"
+        ).fetchall()
+    return [task_from_row(row) for row in rows]
 
 @app.get(
     "/tasks/{id}",
     description="Retrieves a task using its unique ID."
 )
 def get_single_task(id: int, response: Response):
-    for task in tasks: 
-        if id == task.id:
-            return task
+    with sqlite3.connect(DB) as con:
+        row = con.execute(
+            "SELECT id, title, done FROM tasks WHERE id = ?", (id,)
+        ).fetchone()
+
+    if row:
+        return task_from_row(row)
 
     response.status_code = status.HTTP_404_NOT_FOUND
     return { 
-        "error": f"Task {id} not found"
+        "error": "Task not found"
     }
 
 @app.post(
