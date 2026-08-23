@@ -85,10 +85,15 @@ def get_single_task(id: int, response: Response):
     description = "Creates a task and returns the created object."
 )
 def create_task(task_req: TaskRequest, response: Response):
-    next_id = max(task.id for task in tasks) + 1
-    task = Task(id = next_id, title = task_req.title, done = False)
-    tasks.append(task)
-    return task
+    with sqlite3.connect(DB) as con:
+        cursor = con.execute(
+            "INSERT INTO tasks (title, done) VALUES (?, ?)",
+            (task_req.title, False),
+        )
+        task_id = cursor.lastrowid
+        if task_id is None:
+            raise RuntimeError("Failed to create task")
+    return Task(id=task_id, title=task_req.title, done=False)
 
 @app.put(
     "/tasks/{id}",
