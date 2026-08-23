@@ -3,8 +3,42 @@ from task_model import Task
 from task_request_model import TaskRequest
 from task_update_request import TaskUpdate
 from exception_handler import exception_handlers
+import sqlite3
+from pathlib import Path
 
 app = FastAPI()
+DB = Path(__file__).with_name("tasks.db")
+
+
+def init_db():
+    with sqlite3.connect(DB) as con:
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INTEGER PRIMARY KEY,
+                title TEXT NOT NULL,
+                done BOOLEAN NOT NULL
+            )
+            """
+        )
+
+        task_count = con.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+        if task_count == 0:
+            con.executemany(
+                "INSERT INTO tasks (title, done) VALUES (?, ?)",
+                [
+                    ("homework", True),
+                    ("shopping", False),
+                    ("cleaning", False),
+                ],
+            )
+
+
+def task_from_row(row):
+    return Task(id=row[0], title=row[1], done=bool(row[2]))
+
+
+init_db()
 
 exception_handlers(app)
 
@@ -15,12 +49,6 @@ def root():
 @app.get("/health")
 def health():
     return { "status": "ok" }
-
-tasks = [
-    Task(id = 1, title = "homework", done = True),
-    Task(id = 2, title = "shopping", done = False),
-    Task(id = 3, title = "cleaning", done = False)
-]
 
 @app.get(
     "/tasks",
