@@ -28,15 +28,15 @@ A beginner-friendly RESTful To-Do API built with <strong>FastAPI</strong> to lea
 
 # Features
 
-* Create tasks
-* Retrieve all tasks
-* Retrieve a task by ID
-* Update existing tasks
-* Delete tasks
-* Request validation
-* Custom exception handling
-* Automatic Swagger documentation
-* RESTful API design
+- Create tasks
+- Retrieve all tasks
+- Retrieve a task by ID
+- Update existing tasks
+- Delete tasks
+- Request validation
+- Custom exception handling
+- Automatic Swagger documentation
+- RESTful API design
 
 ---
 
@@ -48,6 +48,27 @@ A beginner-friendly RESTful To-Do API built with <strong>FastAPI</strong> to lea
 | FastAPI     | Web Framework        |
 | Pydantic v2 | Data Validation      |
 | Uvicorn     | ASGI Server          |
+| SQLite      | Task Database        |
+
+---
+
+# Database
+
+SQLite was chosen because it is lightweight, requires no separate database server, and is included with Python. It is a good fit for this simple task API while still providing persistent data storage.
+
+The database file is stored at `tasks.db` in the project root. The application creates the file and the `tasks` table automatically when it starts. Three example tasks are inserted only when the table is empty.
+
+## Database Viewer
+
+<img src="https://github.com/user-attachments/assets/0730f613-98d6-4e05-82b7-5e545c46de02" alt="DB Screenshot" width="850" />
+
+## Example SQL Query
+
+```sql
+SELECT * FROM tasks WHERE done = 1;
+```
+
+This query lists all completed tasks.
 
 ---
 
@@ -58,6 +79,7 @@ A beginner-friendly RESTful To-Do API built with <strong>FastAPI</strong> to lea
 ├── exception_handler.py
 ├── main.py
 ├── README.md
+├── tasks.db
 ├── task_model.py
 ├── task_request_model.py
 └── task_update_request.py
@@ -103,6 +125,8 @@ pip install fastapi uvicorn
 ```bash
 uvicorn main:app --reload
 ```
+
+On startup, the application automatically creates `tasks.db` if it does not already exist.
 
 Server will start at:
 
@@ -177,7 +201,7 @@ Example:
 
 ```json
 {
-  "error": "Task 99 not found"
+  "error": "Task not found"
 }
 ```
 
@@ -187,11 +211,11 @@ Example:
 
 This project was built to learn:
 
-* REST API fundamentals
-* FastAPI routing
-* CRUD operations
-* Pydantic models
-* Request validation
-* HTTP status codes
-* Exception handling
-* Swagger/OpenAPI documentation
+- REST API fundamentals
+- FastAPI routing
+- CRUD operations
+- Pydantic models
+- Request validation
+- HTTP status codes
+- Exception handling
+- Swagger/OpenAPI documentation
