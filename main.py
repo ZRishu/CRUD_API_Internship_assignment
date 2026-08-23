@@ -100,11 +100,14 @@ def create_task(task_req: TaskRequest, response: Response):
     description="Updates the details of an existing task."
 )
 def update_task(id: int, task_req: TaskUpdate, response: Response):
-    for task in tasks:
-        if id == task.id:
-            task.title = task_req.title
-            task.done = task_req.done
-            return task
+    with sqlite3.connect(DB) as con:
+        cursor = con.execute(
+            "UPDATE tasks SET title = ?, done = ? WHERE id = ?",
+            (task_req.title, task_req.done, id)
+        )
+
+    if cursor.rowcount:
+        return Task(id=id, title=task_req.title, done=task_req.done)
         
     response.status_code = status.HTTP_404_NOT_FOUND
     return { 
@@ -117,10 +120,11 @@ def update_task(id: int, task_req: TaskUpdate, response: Response):
     description="Deletes a task using its unique ID."
 )
 def delete_task(id: int, response: Response):
-    for task in tasks:
-        if id == task.id:
-            tasks.remove(task)
-            return
+    with sqlite3.connect(DB) as con:
+        cursor = con.execute("DELETE FROM tasks WHERE id = ?", (id,))
+
+    if cursor.rowcount:
+        return
     
     response.status_code = status.HTTP_404_NOT_FOUND
     return { 
