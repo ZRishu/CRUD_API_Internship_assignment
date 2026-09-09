@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from time import sleep
@@ -11,6 +12,7 @@ from urllib.request import Request, urlopen
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
+from pydantic import BaseModel, ValidationError, field_validator
 
 TARGET_URL = "https://books.toscrape.com/"
 USER_AGENT = (
@@ -19,7 +21,27 @@ USER_AGENT = (
 )
 REQUEST_TIMEOUT_SECONDS = 10
 CACHE_DIR = Path(__file__).parent.parent / "cache"
+OUTPUT_DIR = Path(__file__).parent.parent / "output"
 MIN_REQUEST_DELAY_SECONDS = 0.5
+
+
+class BookRecord(BaseModel):
+    title: str
+    product_url: str
+    price_text: str
+    price_gbp: float
+    availability_text: str
+    rating_text: str
+    description: str | None = None
+    source_page: str
+    fetched_at: str
+
+    @field_validator("product_url", "source_page")
+    @classmethod
+    def require_https_url(cls, value: str) -> str:
+        if not value.startswith("https://"):
+            raise ValueError("URL must start with https://")
+        return value
 
 
 def load_catalogue_page(page_url: str, page_number: int) -> tuple[str, bool]:
@@ -155,6 +177,56 @@ def extract_raw_record(
     }
 
 
+def normalize_record(raw_record: dict[str, str | None]) -> BookRecord:
+    price_text = raw_record.get("price_text")
+    if price_text is None:
+        raise ValueError("price_text is missing")
+
+    price_match = re.fullmatch(r"£\s*([0-9]+(?:\.[0-9]+)?)", price_text.strip())
+    if price_match is None:
+        raise ValueError(f"Invalid price_text: {price_text!r}")
+
+    raw_data = cast(Any, raw_record)
+    return BookRecord(
+        **raw_data,
+        price_gbp=float(price_match.group(1)),
+    )
+
+
+def store_records(raw_records: list[dict[str, str | None]]) -> tuple[int, int]:
+    valid_records: list[BookRecord] = []
+    errors: list[dict[str, object]] = []
+    seen_urls: set[str] = set()
+
+    for index, raw_record in enumerate(raw_records):
+        product_url = raw_record.get("product_url")
+        if product_url in seen_urls:
+            continue
+        if product_url is not None:
+            seen_urls.add(product_url)
+
+        try:
+            valid_records.append(normalize_record(raw_record))
+        except (ValueError, ValidationError) as error:
+            errors.append({"index": index, "reason": str(error), "record": raw_record})
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    (OUTPUT_DIR / "books.json").write_text(
+        json.dumps(
+            [record.model_dump(mode="json") for record in valid_records],
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (OUTPUT_DIR / "errors.json").write_text(
+        json.dumps(errors, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return len(valid_records), len(errors)
+
+
 def main() -> None:
     unique_books, discovered, catalogue_pages = discover_books()
     print(
@@ -167,9 +239,9 @@ def main() -> None:
         html, fetched_at = load_detail_page(book_url)
         records.append(extract_raw_record(html, book_url, source_page, fetched_at))
 
-    if records:
-        print(json.dumps(records[0], indent=2, ensure_ascii=False))
     print(f"detail_pages={len(records)}")
+    valid_count, error_count = store_records(records)
+    print(f"valid_records={valid_count} invalid_records={error_count}")
 
 
 if __name__ == "__main__":

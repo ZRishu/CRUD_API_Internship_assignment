@@ -35,6 +35,12 @@ The scraper now follows every unique book URL and caches each detail page under 
 
 The detail checkpoint prints one complete eight-key raw record and `detail_pages=60`.
 
+## Normalize, validate, and store
+
+Raw records are normalized into a Pydantic `BookRecord` schema. `price_text` is retained beside numeric `price_gbp`, and product/source URLs must start with `https://`. Valid records are written to `output/books.json`; rejected records and their reasons are written to `output/errors.json`.
+
+The output files are rewritten from the unique canonical product URLs on every run, so running the scraper twice keeps exactly 60 records instead of appending duplicates.
+
 ## Run from the repository root
 
 ```bash
