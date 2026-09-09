@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Header, status, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, status, Response
 from fastapi.responses import JSONResponse
 from supabase_auth.errors import AuthApiError
 from typing import Any, cast
@@ -18,6 +18,14 @@ repository = SupabaseRepository(supabase)
 
 exception_handlers(app)
 
+
+@app.exception_handler(HTTPException)
+def http_exception_handler(request: Any, exception: HTTPException):
+    return JSONResponse(
+        status_code=exception.status_code,
+        content={"error": exception.detail},
+    )
+
 print("Server running and connected to Supabase", flush=True)
 
 
@@ -36,42 +44,51 @@ def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 
-@app.get("/protected/profile")
-def protected_profile(authorization: str | None = Header(default=None)):
+def get_current_user(authorization: str | None = Header(default=None)) -> Any:
     if not authorization or not authorization.startswith("Bearer "):
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"error": "Access token required"},
+            detail="Access token required",
         )
 
     access_token = authorization.removeprefix("Bearer ").strip()
     if not access_token:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"error": "Access token required"},
+            detail="Access token required",
         )
 
     try:
         response = supabase.auth.get_user(access_token)
     except AuthApiError:
-        return JSONResponse(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"error": "Invalid or expired token"},
-        )
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     auth_response = cast(Any, response)
     user = auth_response.user
     if user is None:
-        return JSONResponse(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"error": "Invalid or expired token"},
-        )
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
 
+    return user
+
+
+@app.get("/protected/profile")
+def protected_profile(user: Any = Depends(get_current_user)):
     return {
         "id": user.id,
         "email": user.email,
         "created_at": user.created_at,
     }
+
+
+@app.get("/protected/dashboard")
+def protected_dashboard(user: Any = Depends(get_current_user)):
+    return {"message": "Welcome to your dashboard", "user_id": user.id}
+
+
+@app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: Any = Depends(get_current_user)):
+    supabase.auth.sign_out()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _auth_error(request: AuthRequest) -> JSONResponse | None:
