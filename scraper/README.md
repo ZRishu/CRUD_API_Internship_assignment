@@ -14,14 +14,35 @@ I requested `https://books.toscrape.com/robots.txt` once on 2026-09-09. It retur
 
 I will not reuse this code on another site without checking its rules and terms first.
 
-## Stage 0 status
+## Fetch, cache, and catalogue discovery
 
-This stage creates the scraper boundary and records the target classification. Fetching, extraction, normalization, validation, storage, and reporting will be implemented and tested in later stages.
+The first three catalogue pages are parsed with Beautiful Soup. The scraper collects each book link, resolves relative links with `urljoin`, follows each page's own `next` link, and removes duplicate URLs. Each page is cached as `cache/catalogue-page-N.html`.
 
-## Run
+Real requests use the identifying User-Agent, a 10-second timeout, and a 0.5-second delay. Cached pages never leave the computer.
 
-The entry file is currently a Stage 0 placeholder:
+Run the entry point twice:
 
 ```bash
 python src/main.py
+python src/main.py
+```
+
+The discovery checkpoint prints `catalogue_pages=3 discovered=60 unique_urls=60`. The first run fetches any missing pages; later runs report cache hits. Neither run prints the HTML body.
+
+## Raw detail records
+
+The scraper now follows every unique book URL and caches each detail page under `cache/details/`. It extracts the product title, price text, availability text, rating text, and description from the product area. Missing descriptions remain `null`. Every record also includes its absolute product URL, catalogue `source_page`, and UTC `fetched_at` timestamp.
+
+The detail checkpoint prints one complete eight-key raw record and `detail_pages=60`.
+
+## Run from the repository root
+
+```bash
+python scraper/src/main.py
+```
+
+Install scraper dependencies first:
+
+```bash
+python -m pip install -r scraper/requirements.txt
 ```
