@@ -2,7 +2,10 @@
 
 import hashlib
 import json
+import os
 import re
+import socket
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from time import sleep
@@ -23,6 +26,11 @@ REQUEST_TIMEOUT_SECONDS = 10
 CACHE_DIR = Path(__file__).parent.parent / "cache"
 OUTPUT_DIR = Path(__file__).parent.parent / "output"
 MIN_REQUEST_DELAY_SECONDS = 0.5
+RETRY_DELAY_SECONDS = 1.0
+
+
+class PageFetchError(RuntimeError):
+    pass
 
 
 class BookRecord(BaseModel):
@@ -44,41 +52,64 @@ class BookRecord(BaseModel):
         return value
 
 
-def load_catalogue_page(page_url: str, page_number: int) -> tuple[str, bool]:
+def fetch_remote_page(page_url: str) -> bytes:
+    for attempt in range(2):
+        request = Request(page_url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                status_code = response.status
+                body = response.read()
+        except HTTPError as error:
+            if 500 <= error.code < 600 and attempt == 0:
+                sleep(RETRY_DELAY_SECONDS)
+                continue
+            raise PageFetchError(f"HTTP {error.code}: {page_url}") from error
+        except (TimeoutError, socket.timeout) as error:
+            if attempt == 0:
+                sleep(RETRY_DELAY_SECONDS)
+                continue
+            raise PageFetchError(f"Timeout: {page_url}") from error
+        except URLError as error:
+            reason = str(error.reason).lower()
+            if "timed out" in reason and attempt == 0:
+                sleep(RETRY_DELAY_SECONDS)
+                continue
+            raise PageFetchError(f"Fetch failed: {error.reason}: {page_url}") from error
+
+        if status_code != 200:
+            raise PageFetchError(f"HTTP {status_code}: {page_url}")
+        return body
+
+    raise PageFetchError(f"Fetch failed after retry: {page_url}")
+
+
+def load_catalogue_page(
+    page_url: str, page_number: int, stats: dict[str, int]
+) -> tuple[str, bool]:
     cache_path = CACHE_DIR / f"catalogue-page-{page_number}.html"
     if cache_path.exists():
+        stats["cache_hits"] += 1
         print(f"CACHE HIT page={page_number} ({cache_path.stat().st_size} bytes)")
         return cache_path.read_text(encoding="utf-8"), False
 
     sleep(MIN_REQUEST_DELAY_SECONDS)
-
-    request = Request(page_url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            status_code = response.status
-            body = response.read()
-    except HTTPError as error:
-        raise RuntimeError(f"Fetch failed with HTTP {error.code}") from error
-    except URLError as error:
-        raise RuntimeError(f"Fetch failed: {error.reason}") from error
-
-    if status_code != 200:
-        raise RuntimeError(f"Fetch failed with HTTP {status_code}")
+    body = fetch_remote_page(page_url)
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_path.write_bytes(body)
+    stats["pages_fetched"] += 1
     print(f"FETCH page={page_number} ({len(body)} bytes)")
     return body.decode("utf-8"), True
 
 
-def discover_books() -> tuple[list[tuple[str, str]], int, int]:
+def discover_books(stats: dict[str, int]) -> tuple[list[tuple[str, str]], int, int]:
     current_url = TARGET_URL
     discovered_urls: list[str] = []
     source_pages: dict[str, str] = {}
     catalogue_pages = 0
 
     for page_number in range(1, 4):
-        html, _ = load_catalogue_page(current_url, page_number)
+        html, _ = load_catalogue_page(current_url, page_number, stats)
         soup = BeautifulSoup(html, "html.parser")
         catalogue_pages += 1
 
@@ -103,30 +134,23 @@ def detail_cache_path(book_url: str) -> Path:
     return CACHE_DIR / "details" / f"{digest}.html"
 
 
-def load_detail_page(book_url: str) -> tuple[str, datetime]:
+def load_detail_page(
+    book_url: str, stats: dict[str, int]
+) -> tuple[str, datetime]:
     cache_path = detail_cache_path(book_url)
     if cache_path.exists():
+        stats["cache_hits"] += 1
         fetched_at = datetime.fromtimestamp(
             cache_path.stat().st_mtime, tz=timezone.utc
         )
         return cache_path.read_text(encoding="utf-8"), fetched_at
 
     sleep(MIN_REQUEST_DELAY_SECONDS)
-    request = Request(book_url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            status_code = response.status
-            body = response.read()
-    except HTTPError as error:
-        raise RuntimeError(f"Fetch failed with HTTP {error.code}: {book_url}") from error
-    except URLError as error:
-        raise RuntimeError(f"Fetch failed: {error.reason}: {book_url}") from error
-
-    if status_code != 200:
-        raise RuntimeError(f"Fetch failed with HTTP {status_code}: {book_url}")
+    body = fetch_remote_page(book_url)
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_bytes(body)
+    stats["pages_fetched"] += 1
     return body.decode("utf-8"), datetime.now(timezone.utc)
 
 
@@ -228,20 +252,48 @@ def store_records(raw_records: list[dict[str, str | None]]) -> tuple[int, int]:
 
 
 def main() -> None:
-    unique_books, discovered, catalogue_pages = discover_books()
+    started_at = datetime.now(timezone.utc)
+    started_clock = time.monotonic()
+    stats = {"pages_fetched": 0, "cache_hits": 0, "failed_pages": 0}
+    unique_books, discovered, catalogue_pages = discover_books(stats)
     print(
         f"catalogue_pages={catalogue_pages} "
         f"discovered={discovered} unique_urls={len(unique_books)}"
     )
 
+    if os.getenv("SCRAPER_INJECT_FAKE_FAILURE") == "1":
+        unique_books.append(
+            ("https://books.toscrape.com/catalogue/does-not-exist_9999/index.html", TARGET_URL)
+        )
+
     records = []
+    failed_pages: list[dict[str, str]] = []
     for book_url, source_page in unique_books:
-        html, fetched_at = load_detail_page(book_url)
-        records.append(extract_raw_record(html, book_url, source_page, fetched_at))
+        try:
+            html, fetched_at = load_detail_page(book_url, stats)
+            records.append(extract_raw_record(html, book_url, source_page, fetched_at))
+        except (PageFetchError, ValueError) as error:
+            stats["failed_pages"] += 1
+            failed_pages.append({"url": book_url, "reason": str(error)})
 
     print(f"detail_pages={len(records)}")
     valid_count, error_count = store_records(records)
     print(f"valid_records={valid_count} invalid_records={error_count}")
+    report = {
+        "start_time": started_at.isoformat().replace("+00:00", "Z"),
+        "duration_seconds": round(time.monotonic() - started_clock, 3),
+        "pages_fetched": stats["pages_fetched"],
+        "cache_hits": stats["cache_hits"],
+        "valid_records": valid_count,
+        "invalid_records": error_count,
+        "failed_pages": stats["failed_pages"],
+        "failures": failed_pages,
+    }
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    (OUTPUT_DIR / "run-report.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

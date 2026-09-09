@@ -41,6 +41,18 @@ Raw records are normalized into a Pydantic `BookRecord` schema. `price_text` is 
 
 The output files are rewritten from the unique canonical product URLs on every run, so running the scraper twice keeps exactly 60 records instead of appending duplicates.
 
+## Failure handling and run reports
+
+Each detail page is handled independently. Timeouts and `5xx` responses are retried once after a short pause; `403` and `404` responses are recorded as failures without retrying. The run always writes `output/run-report.json` with start time, duration, fetch/cache counts, valid and invalid record counts, and failed-page details.
+
+To exercise the failure path without repeatedly contacting the real site, inject one made-up URL locally:
+
+```bash
+SCRAPER_INJECT_FAKE_FAILURE=1 python scraper/src/main.py
+```
+
+The run still keeps the 60 valid books and reports `failed_pages: 1`. Normal runs omit that environment variable.
+
 ## Run from the repository root
 
 ```bash
