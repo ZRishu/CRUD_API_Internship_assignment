@@ -1,5 +1,6 @@
-from fastapi import Depends, FastAPI, Header, HTTPException, status, Response
+from fastapi import Depends, FastAPI, HTTPException, Security, status, Response
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from supabase_auth.errors import AuthApiError
 from typing import Any, cast
 
@@ -15,6 +16,7 @@ app = FastAPI()
 load_dotenv()
 supabase = create_supabase_client()
 repository = SupabaseRepository(supabase)
+bearer_scheme = HTTPBearer(auto_error=False)
 
 exception_handlers(app)
 
@@ -44,14 +46,16 @@ def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 
-def get_current_user(authorization: str | None = Header(default=None)) -> Any:
-    if not authorization or not authorization.startswith("Bearer "):
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Security(bearer_scheme),
+) -> Any:
+    if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Access token required",
         )
 
-    access_token = authorization.removeprefix("Bearer ").strip()
+    access_token = credentials.credentials.strip()
     if not access_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
