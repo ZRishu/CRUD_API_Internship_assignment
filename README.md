@@ -1,221 +1,141 @@
-# # To-Do CRUD API
+# Secure To-Do API
+
+A FastAPI task API backed by Supabase PostgreSQL and Supabase Auth. It demonstrates account registration, password login, JWT verification, protected routes, logout, RLS-backed CRUD, and interactive Swagger documentation.
 
 <p align="center">
-
-  <img src="https://github.com/user-attachments/assets/69c3f2fe-8393-46d8-981b-2266f586785b" alt="Swagger UI" width="850">
-
+  <img src="https://github.com/user-attachments/assets/6cb03436-a8dd-44ff-82cb-7441307f729e" alt="Swagger UI showing the Authorize button and protected route lock icons" width="850">
 </p>
 
-<p align="center">
+## Features
 
-A beginner-friendly RESTful To-Do API built with <strong>FastAPI</strong> to learn modern backend development concepts such as CRUD operations, request validation, HTTP status codes, exception handling, and automatic API documentation.
+- Supabase email/password authentication
+- Bearer JWT verification through a reusable FastAPI dependency
+- Public and protected endpoints
+- Supabase PostgreSQL task persistence
+- Row-level security enabled for the task table
+- Swagger UI with an `Authorize` button
+- Dockerized FastAPI runtime
 
-</p>
+## Stack
 
-<p align="center">
+| Technology     | Purpose                                |
+| -------------- | -------------------------------------- |
+| Python 3.14    | Runtime                                |
+| FastAPI        | API framework and OpenAPI generation   |
+| Supabase       | Authentication and PostgreSQL database |
+| Uvicorn        | ASGI server                            |
+| Docker Compose | Local app runtime                      |
 
-  <img src="https://img.shields.io/badge/Python-3.14-blue?style=for-the-badge&logo=python">
+## Quick Start
 
-  <img src="https://img.shields.io/badge/FastAPI-Latest-009688?style=for-the-badge&logo=fastapi">
+### 1. Clone and configure
 
-  <img src="https://img.shields.io/badge/Pydantic-v2-E92063?style=for-the-badge">
-
-  <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge">
-
-</p>
-
----
-
-# Features
-
-- Create tasks
-- Retrieve all tasks
-- Retrieve a task by ID
-- Update existing tasks
-- Delete tasks
-- Request validation
-- Custom exception handling
-- Automatic Swagger documentation
-- RESTful API design
-
----
-
-# Tech Stack
-
-| Technology  | Purpose                |
-| ----------- | ---------------------- |
-| Python 3.14 | Programming Language   |
-| FastAPI     | Web Framework          |
-| Pydantic v2 | Data Validation        |
-| Uvicorn     | ASGI Server            |
-| Supabase    | Auth and Task Database |
-
----
-
-# Database
-
-Supabase provides the hosted PostgreSQL database. Run the contents of `init.sql` once in Supabase Dashboard > SQL Editor to create the empty `tasks` table; tasks are added through the API.
-
-The API routes and their request/response behavior are unchanged. The local SQLite and Docker PostgreSQL calls were replaced by `SupabaseRepository`.
-
-## Database Viewer
-
-<img src="https://github.com/user-attachments/assets/0730f613-98d6-4e05-82b7-5e545c46de02" alt="DB Screenshot" width="850" />
-
-## Example SQL Query
-
-```sql
-SELECT * FROM tasks WHERE done = TRUE;
+```bash
+git clone https://github.com/LibreTurtle/CRUD_API_Internship_assignment.git
+cd CRUD_API_Internship_assignment
+cp .env.example .env
 ```
 
-This query lists all completed tasks.
+Edit `.env` with values from Supabase Dashboard > Project Settings > API:
 
----
+```env
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_KEY=your-publishable-key
+PORT=3000
+```
 
-# Project Structure
+Never commit `.env`, publishable keys, service-role keys, passwords, or JWTs. The repository ignores `.env`.
+
+### 2. Initialize Supabase
+
+Run `init.sql` in Supabase Dashboard > SQL Editor. It creates the empty `public.tasks` table. The current public CRUD API also needs Data API access and RLS policies for `anon` and `authenticated` roles; configure those policies in Supabase before creating tasks.
+
+### 3. Start the API
+
+```bash
+docker compose up --build
+```
+
+The API is available at `http://127.0.0.1:3000`.
+
+Swagger UI: `http://127.0.0.1:3000/docs`
+
+ReDoc: `http://127.0.0.1:3000/redoc`
+
+The container logs `Server running and connected to Supabase` when startup succeeds.
+
+## API Reference
+
+| Method | Endpoint               | Auth required | Description                                       |
+| ------ | ---------------------- | ------------- | ------------------------------------------------- |
+| POST   | `/auth/signup`         | No            | Register with email and password                  |
+| POST   | `/auth/login`          | No            | Return access and refresh tokens                  |
+| POST   | `/auth/logout`         | Yes           | Sign out the verified session                     |
+| GET    | `/public/info`         | No            | Return public information                         |
+| GET    | `/protected/profile`   | Yes           | Return verified user ID, email, and creation time |
+| GET    | `/protected/dashboard` | Yes           | Return protected dashboard data                   |
+| GET    | `/tasks`               | No\*          | List tasks                                        |
+| GET    | `/tasks/{id}`          | No\*          | Get one task                                      |
+| POST   | `/tasks`               | No\*          | Create a task                                     |
+| PUT    | `/tasks/{id}`          | No\*          | Update a task                                     |
+| DELETE | `/tasks/{id}`          | No\*          | Delete a task                                     |
+
+`No*` reflects the current public task-route configuration. Supabase RLS policies should be tightened to authenticated users and row ownership when task ownership is introduced.
+
+## Authentication Example
+
+Create an account:
+
+```bash
+curl -i -X POST http://127.0.0.1:3000/auth/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"your-real-email@example.com","password":"password123"}'
+```
+
+Log in and copy the returned `access_token`:
+
+```bash
+curl -i -X POST http://127.0.0.1:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"your-real-email@example.com","password":"password123"}'
+```
+
+Call a protected route:
+
+```bash
+curl -i http://127.0.0.1:3000/protected/profile \
+  -H 'Authorization: Bearer <access-token>'
+```
+
+In Swagger, click `Authorize`, enter the token, and use `Try it out` on the locked routes. Do not paste real tokens into source files or README content.
+
+## Project Layout
 
 ```text
 .
+├── auth_request_model.py
+├── docker-compose.yml
+├── Dockerfile
 ├── exception_handler.py
 ├── init.sql
 ├── main.py
 ├── repository.py
-├── README.md
-├── docker-compose.yml
-├── Dockerfile
 ├── requirements.txt
+├── supabase_client.py
 ├── task_model.py
 ├── task_request_model.py
 └── task_update_request.py
 ```
 
----
-
-# Installation
-
-## 1. Clone the repository
+## Validation
 
 ```bash
-git clone https://github.com/LibreTurtle/CRUD_API_Internship_assignment.git
-cd CRUD_API_Internship_assignment
+docker compose config --quiet
+curl http://127.0.0.1:3000/health
 ```
 
-## 2. Create a virtual environment
-
-```bash
-python -m venv .venv
-```
-
-Linux/macOS
-
-```bash
-source .venv/bin/activate
-```
-
-Windows
-
-```bash
-.venv\Scripts\activate
-```
-
-## 3. Configure the environment
-
-```bash
-cp .env.example .env
-```
-
-`.env` is gitignored. The committed `.env.example` contains the required Supabase settings.
-
-Add the `SUPABASE_URL` and `SUPABASE_KEY` values from Supabase Dashboard > Project Settings > API to `.env`. The server initializes the Supabase client at startup and listens on port `3000` by default.
-
-## 4. Start the API and database
-
-```bash
-docker compose up --build
-```
-
-Compose starts the FastAPI app using the hosted Supabase database. The application is available at:
-
-```bash
-http://127.0.0.1:3000
-```
-
-Swagger UI:
-
-```text
-http://127.0.0.1:3000/docs
-```
-
-ReDoc:
-
-```text
-http://127.0.0.1:3000/redoc
-```
-
-## Database setup
-
-Run `init.sql` in Supabase Dashboard > SQL Editor before using the task endpoints. The publishable key can access the table through Supabase Data API after the table exists.
-
-## Run the app
-
-```bash
-docker compose up --build
-```
-
----
-
-# API Endpoints
-
-| Method | Endpoint      | Description             |
-| ------ | ------------- | ----------------------- |
-| GET    | `/tasks`      | Get all tasks           |
-| GET    | `/tasks/{id}` | Get a task by ID        |
-| POST   | `/tasks`      | Create a new task       |
-| PUT    | `/tasks/{id}` | Update an existing task |
-| DELETE | `/tasks/{id}` | Delete a task           |
-
----
-
-# Example Request
-
-```bash
-curl -i http://127.0.0.1:3000/tasks
-```
-
-Example output
-
-```http
-HTTP/1.1 200 OK
-content-type: application/json
-
-[]
-```
-
----
-
-# Validation
-
-The API validates incoming requests and returns meaningful error responses for invalid data.
-
-Example:
+Expected health response:
 
 ```json
-{
-  "error": "Task not found"
-}
+{ "status": "ok" }
 ```
-
----
-
-# Learning Objectives
-
-This project was built to learn:
-
-- REST API fundamentals
-- FastAPI routing
-- CRUD operations
-- Pydantic models
-- Request validation
-- HTTP status codes
-- Exception handling
-- Swagger/OpenAPI documentation
