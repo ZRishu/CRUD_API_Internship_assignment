@@ -48,15 +48,15 @@ A beginner-friendly RESTful To-Do API built with <strong>FastAPI</strong> to lea
 | FastAPI     | Web Framework        |
 | Pydantic v2 | Data Validation      |
 | Uvicorn     | ASGI Server          |
-| SQLite      | Task Database        |
+| PostgreSQL  | Task Database        |
 
 ---
 
 # Database
 
-SQLite was chosen because it is lightweight, requires no separate database server, and is included with Python. It is a good fit for this simple task API while still providing persistent data storage.
+PostgreSQL 18 runs in Docker with the named `postgres_data` volume, so task rows survive container restarts. The database creates the `tasks` table and three example tasks from `init.sql` on first initialization. The volume is mounted at `/var/lib/postgresql`, the layout required by the PostgreSQL 18 image.
 
-The database file is stored at `tasks.db` in the project root. The application creates the file and the `tasks` table automatically when it starts. Three example tasks are inserted only when the table is empty.
+The API routes and their request/response behavior are unchanged. The SQLite calls were replaced by `PostgresRepository`; no service layer existed in the original project, so there was no service code to modify.
 
 ## Database Viewer
 
@@ -65,7 +65,7 @@ The database file is stored at `tasks.db` in the project root. The application c
 ## Example SQL Query
 
 ```sql
-SELECT * FROM tasks WHERE done = 1;
+SELECT * FROM tasks WHERE done = TRUE;
 ```
 
 This query lists all completed tasks.
@@ -77,9 +77,13 @@ This query lists all completed tasks.
 ```text
 .
 ├── exception_handler.py
+├── init.sql
 ├── main.py
+├── repository.py
 ├── README.md
-├── tasks.db
+├── docker-compose.yml
+├── Dockerfile
+├── requirements.txt
 ├── task_model.py
 ├── task_request_model.py
 └── task_update_request.py
@@ -92,7 +96,7 @@ This query lists all completed tasks.
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/ZRishu/CRUD_API_Internship_assignment.git
+git clone https://github.com/LibreTurtle/CRUD_API_Internship_assignment.git
 cd CRUD_API_Internship_assignment
 ```
 
@@ -114,23 +118,23 @@ Windows
 .venv\Scripts\activate
 ```
 
-## 3. Install dependencies
+## 3. Configure the environment
 
 ```bash
-pip install fastapi uvicorn
+cp .env.example .env
 ```
 
-## 4. Run the API
+`.env` is gitignored. The committed `.env.example` contains the local development values used by Compose.
+
+## 4. Start the API and database
 
 ```bash
-uvicorn main:app --reload
+docker compose up --build
 ```
 
-On startup, the application automatically creates `tasks.db` if it does not already exist.
+Compose starts PostgreSQL first, waits for its health check, then starts FastAPI. The application is available at:
 
-Server will start at:
-
-```text
+```bash
 http://127.0.0.1:8000
 ```
 
@@ -145,6 +149,37 @@ ReDoc:
 ```text
 http://127.0.0.1:8000/redoc
 ```
+
+To run only the app directly against the Compose database, override the host because `db` is the Compose service name:
+
+```bash
+POSTGRES_HOST=localhost \
+  .venv/bin/uvicorn main:app --reload
+```
+
+## Persistence check
+
+The persistence check was performed with the stack running:
+
+```bash
+curl -X POST http://127.0.0.1:8000/tasks \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"survives restart"}'
+docker compose restart app db
+docker compose up -d --wait
+curl http://127.0.0.1:8000/tasks
+```
+
+The `postgres18 survives restart` row was still present after both containers restarted and became healthy. The named `postgres_data` volume is what preserves it.
+
+To completely reset the local database and re-run `init.sql`:
+
+```bash
+docker compose down -v --remove-orphans
+docker compose up --build -d --wait
+```
+
+The reset deletes local database data intentionally.
 
 ---
 
