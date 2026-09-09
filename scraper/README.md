@@ -4,8 +4,8 @@
 
 - **Target:** Books to Scrape at `https://books.toscrape.com/`
 - **Why this site:** `https://toscrape.com/` describes Books to Scrape as a fictional bookstore that wants to be scraped and as a safe place for beginners to learn web scraping.
-- **Scope:** The later scraper will collect only the first three catalogue pages. This Stage 0 setup does not fetch catalogue or detail pages yet.
-- **Data planned for collection:** Book title, price, availability, rating, product URL, and other fields defined by the later stages.
+- **Scope:** The scraper collects only the first three catalogue pages and their 60 book detail pages.
+- **Data collected:** Book title, original price text, numeric GBP price, availability, rating, description, canonical product URL, source catalogue page, and fetch timestamp.
 - **Why this is appropriate:** This is an explicitly provided practice sandbox, so the limited educational scrape is appropriate for this target.
 
 ### robots.txt observation
@@ -13,6 +13,10 @@
 I requested `https://books.toscrape.com/robots.txt` once on 2026-09-09. It returned HTTP `404 Not Found` with an HTML 404 response, so **no robots file found**. A missing robots file is not permission to scrape other sites; this project is limited to the explicitly documented Books to Scrape sandbox.
 
 I will not reuse this code on another site without checking its rules and terms first.
+
+## Python lane
+
+This implementation uses Python, `urllib` for polite HTTP requests, Beautiful Soup for HTML parsing, and Pydantic for record validation. Install the scraper dependencies with `scraper/requirements.txt`.
 
 ## Fetch, cache, and catalogue discovery
 
@@ -53,14 +57,68 @@ SCRAPER_INJECT_FAKE_FAILURE=1 python scraper/src/main.py
 
 The run still keeps the 60 valid books and reports `failed_pages: 1`. Normal runs omit that environment variable.
 
-## Run from the repository root
+## One-command run
 
 ```bash
-python scraper/src/main.py
+python -m pip install -r scraper/requirements.txt && python scraper/src/main.py
 ```
 
-Install scraper dependencies first:
+Run that command from the repository root. It creates or refreshes `scraper/output/books.json`, `scraper/output/errors.json`, and `scraper/output/run-report.json` in under five minutes when the cache is available.
 
-```bash
-python -m pip install -r scraper/requirements.txt
+The cached HTML under `scraper/cache/` is intentionally ignored and is not part of the sample evidence. The output JSON files are small, reusable evidence artifacts.
+
+## Record schema
+
+Each stored book has this shape:
+
+```json
+{
+	"title": "string",
+	"product_url": "https://...",
+	"price_text": "£51.77",
+	"price_gbp": 51.77,
+	"availability_text": "In stock (22 available)",
+	"rating_text": "Three",
+	"description": "string or null",
+	"source_page": "https://books.toscrape.com/",
+	"fetched_at": "2026-09-09T17:37:13Z"
+}
+```
+
+`product_url` is the canonical identity. Pydantic validation runs before a record is stored; invalid records go to `errors.json` and never enter `books.json`.
+
+## Politeness rules
+
+- Identifies itself as `FlyRankInternshipA9/1.0` with a repository link.
+- Uses a 10-second request timeout.
+- Waits at least 0.5 seconds before every uncached request.
+- Caches catalogue and detail HTML, so reruns do not repeatedly contact the site.
+- Accepts only HTTP 200 responses as successful pages.
+- Retries a timeout or 5xx response once, but never retries 403 or 404.
+
+This scraper does not need a browser: the data is already in the HTML the server sends, so a browser would only add cost.
+
+## Honest limitation
+
+The scraper depends on the current Books to Scrape HTML structure and public availability. If the site changes its markup, becomes unavailable, or introduces access controls, records may fail validation or the run may report failed pages instead of silently guessing.
+
+## Ethics
+
+Use an official API when one exists. Never bypass logins, paywalls, or blocks. Collect only the data you need, identify the client, cache responses, and respect the target site's rules and terms.
+
+## Sample run report
+
+This is a real cached run from `output/run-report.json`:
+
+```json
+{
+	"start_time": "2026-09-09T17:40:01.641528Z",
+	"duration_seconds": 0.517,
+	"pages_fetched": 0,
+	"cache_hits": 63,
+	"valid_records": 60,
+	"invalid_records": 0,
+	"failed_pages": 0,
+	"failures": []
+}
 ```
