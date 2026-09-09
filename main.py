@@ -1,4 +1,4 @@
-from fastapi import FastAPI, status, Response
+from fastapi import FastAPI, Header, status, Response
 from fastapi.responses import JSONResponse
 from supabase_auth.errors import AuthApiError
 from typing import Any, cast
@@ -29,6 +29,45 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/public/info")
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+
+@app.get("/protected/profile")
+def protected_profile(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"error": "Access token required"},
+        )
+
+    access_token = authorization.removeprefix("Bearer ").strip()
+    if not access_token:
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"error": "Access token required"},
+        )
+
+    try:
+        response = supabase.auth.get_user(access_token)
+    except AuthApiError:
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"error": "Invalid access token"},
+        )
+
+    auth_response = cast(Any, response)
+    user = auth_response.user
+    if user is None:
+        return JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"error": "Invalid access token"},
+        )
+
+    return {"user": _serialize_user(user)}
 
 
 def _auth_error(request: AuthRequest) -> JSONResponse | None:
