@@ -3,12 +3,3 @@ CREATE TABLE IF NOT EXISTS tasks (
     title TEXT NOT NULL,
     done BOOLEAN NOT NULL DEFAULT FALSE
 );
-
-INSERT INTO tasks (title, done)
-SELECT seed.title, seed.done
-FROM (VALUES
-    ('homework', TRUE),
-    ('shopping', FALSE),
-    ('cleaning', FALSE)
-) AS seed(title, done)
-WHERE NOT EXISTS (SELECT 1 FROM tasks);

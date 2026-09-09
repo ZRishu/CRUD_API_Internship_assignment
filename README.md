@@ -42,21 +42,21 @@ A beginner-friendly RESTful To-Do API built with <strong>FastAPI</strong> to lea
 
 # Tech Stack
 
-| Technology  | Purpose              |
-| ----------- | -------------------- |
-| Python 3.14 | Programming Language |
-| FastAPI     | Web Framework        |
-| Pydantic v2 | Data Validation      |
-| Uvicorn     | ASGI Server          |
-| PostgreSQL  | Task Database        |
+| Technology  | Purpose                |
+| ----------- | ---------------------- |
+| Python 3.14 | Programming Language   |
+| FastAPI     | Web Framework          |
+| Pydantic v2 | Data Validation        |
+| Uvicorn     | ASGI Server            |
+| Supabase    | Auth and Task Database |
 
 ---
 
 # Database
 
-PostgreSQL 18 runs in Docker with the named `postgres_data` volume, so task rows survive container restarts. The database creates the `tasks` table and three example tasks from `init.sql` on first initialization. The volume is mounted at `/var/lib/postgresql`, the layout required by the PostgreSQL 18 image.
+Supabase provides the hosted PostgreSQL database. Run the contents of `init.sql` once in Supabase Dashboard > SQL Editor to create the empty `tasks` table; tasks are added through the API.
 
-The API routes and their request/response behavior are unchanged. The SQLite calls were replaced by `PostgresRepository`; no service layer existed in the original project, so there was no service code to modify.
+The API routes and their request/response behavior are unchanged. The local SQLite and Docker PostgreSQL calls were replaced by `SupabaseRepository`.
 
 ## Database Viewer
 
@@ -124,7 +124,9 @@ Windows
 cp .env.example .env
 ```
 
-`.env` is gitignored. The committed `.env.example` contains the local development values used by Compose.
+`.env` is gitignored. The committed `.env.example` contains the required Supabase settings.
+
+Add the `SUPABASE_URL` and `SUPABASE_KEY` values from Supabase Dashboard > Project Settings > API to `.env`. The server initializes the Supabase client at startup and listens on port `3000` by default.
 
 ## 4. Start the API and database
 
@@ -132,54 +134,33 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Compose starts PostgreSQL first, waits for its health check, then starts FastAPI. The application is available at:
+Compose starts the FastAPI app using the hosted Supabase database. The application is available at:
 
 ```bash
-http://127.0.0.1:8000
+http://127.0.0.1:3000
 ```
 
 Swagger UI:
 
 ```text
-http://127.0.0.1:8000/docs
+http://127.0.0.1:3000/docs
 ```
 
 ReDoc:
 
 ```text
-http://127.0.0.1:8000/redoc
+http://127.0.0.1:3000/redoc
 ```
 
-To run only the app directly against the Compose database, override the host because `db` is the Compose service name:
+## Database setup
+
+Run `init.sql` in Supabase Dashboard > SQL Editor before using the task endpoints. The publishable key can access the table through Supabase Data API after the table exists.
+
+## Run the app
 
 ```bash
-POSTGRES_HOST=localhost \
-  .venv/bin/uvicorn main:app --reload
+docker compose up --build
 ```
-
-## Persistence check
-
-The persistence check was performed with the stack running:
-
-```bash
-curl -X POST http://127.0.0.1:8000/tasks \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"survives restart"}'
-docker compose restart app db
-docker compose up -d --wait
-curl http://127.0.0.1:8000/tasks
-```
-
-The `postgres18 survives restart` row was still present after both containers restarted and became healthy. The named `postgres_data` volume is what preserves it.
-
-To completely reset the local database and re-run `init.sql`:
-
-```bash
-docker compose down -v --remove-orphans
-docker compose up --build -d --wait
-```
-
-The reset deletes local database data intentionally.
 
 ---
 
@@ -198,7 +179,7 @@ The reset deletes local database data intentionally.
 # Example Request
 
 ```bash
-curl -i http://127.0.0.1:8000/tasks
+curl -i http://127.0.0.1:3000/tasks
 ```
 
 Example output
@@ -207,23 +188,7 @@ Example output
 HTTP/1.1 200 OK
 content-type: application/json
 
-[
-  {
-    "id": 1,
-    "title": "homework",
-    "done": true
-  },
-  {
-    "id": 2,
-    "title": "shopping",
-    "done": false
-  },
-  {
-    "id": 3,
-    "title": "cleaning",
-    "done": false
-  }
-]
+[]
 ```
 
 ---

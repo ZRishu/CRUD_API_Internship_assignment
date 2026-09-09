@@ -3,23 +3,17 @@ from task_request_model import TaskRequest
 from task_update_request import TaskUpdate
 from exception_handler import exception_handlers
 from dotenv import load_dotenv
-import os
-
-from repository import PostgresRepository
+from repository import SupabaseRepository
+from supabase_client import create_supabase_client
 
 app = FastAPI()
 load_dotenv()
-repository = PostgresRepository(
-    "postgresql://{user}:{password}@{host}:{port}/{database}".format(
-        user=os.environ["POSTGRES_USER"],
-        password=os.environ["POSTGRES_PASSWORD"],
-        host=os.environ["POSTGRES_HOST"],
-        port=os.environ["POSTGRES_PORT"],
-        database=os.environ["POSTGRES_DB"],
-    )
-)
+supabase = create_supabase_client()
+repository = SupabaseRepository(supabase)
 
 exception_handlers(app)
+
+print("Server running and connected to Supabase", flush=True)
 
 
 @app.get("/")

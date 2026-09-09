@@ -1,4 +1,4 @@
 fastapi
-psycopg[binary]
 python-dotenv
+supabase
 uvicorn[standard]
