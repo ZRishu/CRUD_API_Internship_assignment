@@ -56,7 +56,7 @@ def protected_profile(authorization: str | None = Header(default=None)):
     except AuthApiError:
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"error": "Invalid access token"},
+            content={"error": "Invalid or expired token"},
         )
 
     auth_response = cast(Any, response)
@@ -64,10 +64,14 @@ def protected_profile(authorization: str | None = Header(default=None)):
     if user is None:
         return JSONResponse(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={"error": "Invalid access token"},
+            content={"error": "Invalid or expired token"},
         )
 
-    return {"user": _serialize_user(user)}
+    return {
+        "id": user.id,
+        "email": user.email,
+        "created_at": user.created_at,
+    }
 
 
 def _auth_error(request: AuthRequest) -> JSONResponse | None:
