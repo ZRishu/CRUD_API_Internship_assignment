@@ -1,4 +1,9 @@
 from fastapi import FastAPI, status, Response
+from fastapi.responses import JSONResponse
+from supabase_auth.errors import AuthApiError
+from typing import Any, cast
+
+from auth_request_model import AuthRequest
 from task_request_model import TaskRequest
 from task_update_request import TaskUpdate
 from exception_handler import exception_handlers
@@ -24,6 +29,79 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+def _auth_error(request: AuthRequest) -> JSONResponse | None:
+    if not request.email or not request.email.strip():
+        return JSONResponse(status_code=400, content={"error": "Email is required"})
+    if not request.password or not request.password.strip():
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Password is required"},
+        )
+    return None
+
+
+def _serialize_user(user: object) -> dict:
+    user_model = cast(Any, user)
+    if hasattr(user, "model_dump"):
+        return user_model.model_dump()
+    if hasattr(user, "dict"):
+        return user_model.dict()
+    return {"user": str(user)}
+
+
+@app.post("/auth/signup", status_code=status.HTTP_201_CREATED)
+def signup(request: AuthRequest):
+    validation_error = _auth_error(request)
+    if validation_error:
+        return validation_error
+    assert request.email is not None
+    assert request.password is not None
+
+    try:
+        response = supabase.auth.sign_up(
+            {"email": request.email, "password": request.password}
+        )
+    except AuthApiError as e:
+        print(f"Supabase signup error: {e}", flush=True)
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Unable to create account", "details": str(e)},
+        )
+
+    return {"user": _serialize_user(response.user)}
+
+
+@app.post("/auth/login")
+def login(request: AuthRequest):
+    validation_error = _auth_error(request)
+    if validation_error:
+        return validation_error
+    assert request.email is not None
+    assert request.password is not None
+
+    try:
+        response = supabase.auth.sign_in_with_password(
+            {"email": request.email, "password": request.password}
+        )
+    except AuthApiError as e:
+        print(f"Supabase login error: {e}", flush=True)
+        return JSONResponse(
+            status_code=401,
+            content={"error": "Invalid login credentials"},
+        )
+
+    if response.session is None:
+        return JSONResponse(
+            status_code=401,
+            content={"error": "Invalid login credentials"},
+        )
+
+    return {
+        "access_token": response.session.access_token,
+        "refresh_token": response.session.refresh_token,
+    }
 
 
 @app.get(
